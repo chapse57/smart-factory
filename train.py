@@ -1,4 +1,5 @@
 """3~5단계: 학습용/평가용으로 나누고, 모델을 학습하고, 평가한다."""
+import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -8,6 +9,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 
 
 from features import load_raw, make_features
+from store import save_results
 
 df = load_raw()
 X, y = make_features(df)
@@ -46,6 +48,8 @@ models = {
     "D. 랜덤 포레스트": RandomForestClassifier(random_state=42),
 }
 
+results = []   # 모델별 성적을 모아 두었다가 맨 끝에 DB에 저장한다
+
 print("\n[모델 비교] 평가용 고장 68개 중 잡은 수 / 고장이라고 찍은 총 수")
 for name, model in models.items():
     model.fit(X_train, y_train)            # 학습: 8000줄로 가중치 찾기
@@ -53,6 +57,8 @@ for name, model in models.items():
     caught = pred[y_test == 1].sum()       # 실제 고장 중 고장이라고 맞힌 수
     flagged = pred.sum()                   # 고장이라고 찍은 총 수 (헛알람 포함)
     print(f"  {name}: 잡은 고장 {caught} / 68, 고장이라고 찍은 수 {flagged}")
+    results.append({"model": name, "n_test": len(y_test), "failures": int(y_test.sum()),
+                    "caught": int(caught), "flagged": int(flagged)})
 
 
 # ── 4단계 E: 이상 탐지 (Isolation Forest) ──────────────────────────
@@ -69,6 +75,8 @@ pred = (iso.predict(X_test) == -1).astype(int)      # -1(이상) -> 1, 1(정상)
 caught = pred[y_test == 1].sum()
 flagged = pred.sum()
 print(f"  E. 이상 탐지 (정답 안 봄): 잡은 고장 {caught} / 68, 고장이라고 찍은 수 {flagged}")
+results.append({"model": "E. 이상 탐지 (정답 안 봄)", "n_test": len(y_test), "failures": int(y_test.sum()),
+                "caught": int(caught), "flagged": int(flagged)})
 
 
 # ── 5단계: 평가 (D 랜덤 포레스트를 자세히) ──────────────────────────
@@ -96,3 +104,15 @@ for col in ["twf", "hdf", "pwf", "osf", "rnf"]:
     print(f"  {col.upper()}: 평가용 고장 중 {total}개, 그중 놓침 {int(missed[col].sum())}개")
 no_type = int((missed[["twf", "hdf", "pwf", "osf", "rnf"]].sum(axis=1) == 0).sum())
 print(f"  유형 표시 없는 고장: 놓침 {no_type}개")
+
+
+# ── 결과 적재: Postgres mart 스키마에 저장 ──────────────────────────
+# 모델 5개 성적 -> mart.model_runs, D의 평가용 2000줄 예측 -> mart.predictions
+best_preds = pd.DataFrame({
+    "uid": test_rows["uid"].values,
+    "actual": y_test.values,
+    "predicted": pred,
+    "prob_failure": best.predict_proba(X_test)[:, 1],   # 고장일 확률 (0~1)
+})
+run_id = save_results(results, list(X.columns), "D. 랜덤 포레스트", best_preds)
+print(f"\n[DB 저장] mart.model_runs {len(results)}줄, mart.predictions {len(best_preds)}줄 (D의 run_id={run_id})")
