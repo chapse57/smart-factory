@@ -22,6 +22,8 @@ def make_features(df: pd.DataFrame):
     # TODO 2: 동력 컬럼 만들기 (토크 x 회전 속도)
     df["power"] = df.rotational_speed * df.torque
 
+    df["wear_x_torque"] = df.tool_wear * df.torque
+
     # TODO 3: type(L/M/H)을 숫자로 바꾸기
 
     df["type"] = df["type"].map({"L": 0, "M": 1, "H": 2})

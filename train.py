@@ -4,6 +4,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
+from sklearn.metrics import classification_report, confusion_matrix
 
 
 from features import load_raw, make_features
@@ -68,3 +69,30 @@ pred = (iso.predict(X_test) == -1).astype(int)      # -1(이상) -> 1, 1(정상)
 caught = pred[y_test == 1].sum()
 flagged = pred.sum()
 print(f"  E. 이상 탐지 (정답 안 봄): 잡은 고장 {caught} / 68, 고장이라고 찍은 수 {flagged}")
+
+
+# ── 5단계: 평가 (D 랜덤 포레스트를 자세히) ──────────────────────────
+# 위 for문에서 D는 이미 학습돼 있다. 같은 모델로 평가용 2000줄을 다시 예측한다.
+best = models["D. 랜덤 포레스트"]
+pred = best.predict(X_test)
+
+# 혼동 행렬: 실제(정상/고장) x 예측(정상/고장) 네 칸
+tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
+print("\n[5단계] D 랜덤 포레스트 혼동 행렬")
+print(f"  실제 정상 {tn + fp}줄 -> 정상이라고 함 {tn} / 고장이라고 잘못 찍음(헛알람) {fp}")
+print(f"  실제 고장 {fn + tp}줄 -> 놓침 {fn} / 잡음 {tp}")
+
+# 재현율(recall) = 잡음 / 실제 고장,  정밀도(precision) = 잡음 / 고장이라고 찍은 수
+print(classification_report(y_test, pred, target_names=["정상", "고장"], digits=3))
+
+# 놓친 고장이 어떤 유형인지: 2단계에서 뺐던 고장 유형 컬럼을 원본 df에서 다시 가져와 본다
+# (모델 입력에는 안 넣었으니 정답 누출 아님. 사후 분석용으로만 쓴다)
+test_rows = df.loc[X_test.index]
+is_fail = y_test == 1
+missed = test_rows[is_fail & (pred == 0)]
+print("[놓친 고장 유형] TWF=공구 마모(200~240분 사이 무작위) HDF=방열 PWF=동력 OSF=과부하 RNF=무작위")
+for col in ["twf", "hdf", "pwf", "osf", "rnf"]:
+    total = int(test_rows.loc[is_fail, col].sum())
+    print(f"  {col.upper()}: 평가용 고장 중 {total}개, 그중 놓침 {int(missed[col].sum())}개")
+no_type = int((missed[["twf", "hdf", "pwf", "osf", "rnf"]].sum(axis=1) == 0).sum())
+print(f"  유형 표시 없는 고장: 놓침 {no_type}개")
