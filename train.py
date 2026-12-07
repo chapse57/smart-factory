@@ -3,7 +3,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 
 from features import load_raw, make_features
@@ -52,3 +52,19 @@ for name, model in models.items():
     caught = pred[y_test == 1].sum()       # 실제 고장 중 고장이라고 맞힌 수
     flagged = pred.sum()                   # 고장이라고 찍은 총 수 (헛알람 포함)
     print(f"  {name}: 잡은 고장 {caught} / 68, 고장이라고 찍은 수 {flagged}")
+
+
+# ── 4단계 E: 이상 탐지 (Isolation Forest) ──────────────────────────
+# 정답(y)을 아예 안 보고, "다른 줄들과 유독 다른 줄"을 이상으로 찍는다.
+# 고장 기록(라벨)이 없는 공장이라면 이 방식밖에 못 쓴다. 그때 얼마나 잡을 수 있는지 본다.
+# A~D와 다른 점 세 가지:
+#   1. fit에 y_train을 안 넣는다 (X만 보고 학습)
+#   2. predict 결과가 -1(이상) / 1(정상)이라, 1(고장) / 0(정상)으로 바꿔야 A~D와 비교된다
+#   3. contamination = 전체 중 몇 %를 이상으로 찍을지 미리 정해야 한다.
+#      여기선 고장 비율 3.4%를 넣었는데, 라벨 없는 공장이면 사실 이 숫자도 모른다.
+iso = IsolationForest(contamination=0.034, random_state=42)
+iso.fit(X_train)                                    # y 없이 학습
+pred = (iso.predict(X_test) == -1).astype(int)      # -1(이상) -> 1, 1(정상) -> 0
+caught = pred[y_test == 1].sum()
+flagged = pred.sum()
+print(f"  E. 이상 탐지 (정답 안 봄): 잡은 고장 {caught} / 68, 고장이라고 찍은 수 {flagged}")
