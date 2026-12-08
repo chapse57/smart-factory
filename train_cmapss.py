@@ -7,7 +7,8 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
-from features_cmapss import FEATURES, add_rul, load_test_last, load_train
+from features_cmapss import (AVG_FEATURES, DEV_FEATURES, FEATURES, add_flow, add_rul, last_rows,
+                             load_test, load_test_last, load_test_rul, load_train)
 
 train = add_rul(load_train())
 test = load_test_last()
@@ -44,3 +45,23 @@ for CAP in (150, 125, 100):
     model_b = RandomForestRegressor(random_state=42)
     model_b.fit(X_train, y_train.clip(upper=CAP))
     report(f"B. 상한 {CAP}", model_b.predict(X_test))
+
+
+# ---- 여기부터 시계열: 한 줄이 아니라 그 엔진의 지난 기록을 본다 ----
+CAP = 125        # 진우 결정(12/8): 상한 125
+WINDOW = 10      # 최근 몇 사이클을 평균 낼지
+
+train_f = add_flow(train, WINDOW)                               # 학습 20,631줄에 흐름 칸 붙이기
+test_f = last_rows(add_flow(load_test(), WINDOW), load_test_rul())   # test는 전체 기록으로 흐름을 만든 뒤 끊긴 시점 한 줄만
+
+# C. 최근 평균만 추가
+cols_c = FEATURES + AVG_FEATURES
+model_c = RandomForestRegressor(random_state=42)
+model_c.fit(train_f[cols_c], train_f["rul"].clip(upper=CAP))
+report(f"C. 상한 {CAP} + 최근 {WINDOW}사이클 평균", model_c.predict(test_f[cols_c]))
+
+# D. 최근 평균 + 출발점 대비 변화량
+cols_d = FEATURES + AVG_FEATURES + DEV_FEATURES
+model_d = RandomForestRegressor(random_state=42)
+model_d.fit(train_f[cols_d], train_f["rul"].clip(upper=CAP))
+report(f"D. 상한 {CAP} + 최근 평균 + 출발점 대비 변화량", model_d.predict(test_f[cols_d]))
