@@ -55,7 +55,7 @@ for cap in (150, 125, 100):
     report(f"B. 상한 {cap}", model_b.predict(X_test), FEATURES, cap)
 
 # ---- 여기부터 시계열: 한 줄이 아니라 그 엔진의 지난 기록을 본다 ----
-CAP = 125        # 진우 결정(12/8): 상한 125
+CAP = 125        # 정답 상한. 상한 100·125·150 비교(B)에서 고른 값
 WINDOW = 10      # 최근 몇 사이클을 평균 낼지
 
 train_f = add_flow(train, WINDOW)                                    # 학습 20,631줄에 흐름 칸 붙이기
